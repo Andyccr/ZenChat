@@ -6,14 +6,16 @@
   --muted: #6f665c;
   --hair: #e4d9c8;
   --accent: #d97757;
-  --accent-deep: #c15f3c;
-  --on-accent: #faf6f0;
+  --accent-deep: #c9683c;
+  --on-accent: #1a1410;
   --danger: #9f1239;
   --ok: #4f8a6a;
   --fill: rgba(44, 28, 16, 0.06);
-  --shadow: 0 18px 48px rgba(48, 28, 12, 0.1);
+  --shadow: 0 10px 24px rgba(48, 28, 12, 0.12);
   --glow-1: color-mix(in srgb, var(--accent) 22%, transparent);
   --glow-2: color-mix(in srgb, #e8b86a 18%, transparent);
+  --serif: 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', 'Songti SC', 'Noto Serif SC', 'PingFang SC', serif;
+  --sans: 'IBM Plex Sans', 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
 }
 
 [data-theme='dark'] {
@@ -28,13 +30,18 @@
   --danger: #fb7185;
   --ok: #7dba8e;
   --fill: rgba(255, 236, 214, 0.07);
-  --shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.38);
   --glow-1: color-mix(in srgb, var(--accent) 18%, transparent);
   --glow-2: color-mix(in srgb, #c96442 12%, transparent);
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 html,
@@ -46,15 +53,24 @@ body,
 }
 
 body {
-  font: 16px/1.5 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', 'Songti SC', 'Noto Serif SC', 'PingFang SC', serif;
-  background:
-    radial-gradient(1100px 460px at 8% -12%, var(--glow-1), transparent 54%),
-    radial-gradient(820px 380px at 108% -4%, var(--glow-2), transparent 50%),
-    var(--bg);
+  isolation: isolate;
+  font: 16px/1.5 var(--serif);
+  background: var(--bg);
   color: var(--fg);
   letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1100px 460px at 8% -12%, var(--glow-1), transparent 54%),
+    radial-gradient(820px 380px at 108% -4%, var(--glow-2), transparent 50%);
 }
 
 ::selection {
@@ -71,22 +87,25 @@ textarea,
 .footer,
 .hint,
 .field span {
-  font-family: 'IBM Plex Sans', 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  font-family: var(--sans);
 }
 
 #app {
   display: flex;
+  justify-content: center;
 }
 
 .shell {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   width: min(920px, 100%);
+  max-width: 920px;
   margin: 0 auto;
-  padding: 0 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 0 24px calc(10px + env(safe-area-inset-bottom, 0px));
   padding-top: env(safe-area-inset-top, 0px);
   display: flex;
   flex-direction: column;
+  overflow: auto;
 }
 
 .topbar {
@@ -125,7 +144,7 @@ textarea,
 .tagline {
   color: var(--muted);
   font-size: 12px;
-  font-family: 'IBM Plex Sans', 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+  font-family: var(--sans);
   white-space: nowrap;
 }
 
@@ -230,12 +249,16 @@ textarea:focus-visible {
   flex-direction: column;
 }
 
+.mode-chat .shell {
+  overflow: hidden;
+}
+
 .lobby {
   display: grid;
   gap: 12px;
   align-content: start;
   min-height: 0;
-  overflow: auto;
+  padding-bottom: 28px;
 }
 
 .lede {
@@ -298,8 +321,9 @@ textarea:focus-visible {
 .jump input,
 .jump select {
   width: 100%;
-  font: inherit;
+  font-family: var(--sans);
   font-size: 16px;
+  font-weight: 400;
   color: inherit;
   background: color-mix(in srgb, var(--bg) 80%, white);
   border: 1px solid var(--hair);
@@ -412,8 +436,9 @@ textarea:focus-visible {
 
 .nick-edit {
   width: 100%;
-  font: inherit;
+  font-family: var(--sans);
   font-size: 14px;
+  font-weight: 400;
   color: inherit;
   background: transparent;
   border: 0;
@@ -430,6 +455,14 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
+.log-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .log {
   flex: 1;
   min-height: 0;
@@ -440,9 +473,27 @@ textarea:focus-visible {
   padding: 4px 0 8px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.jump-latest {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 2;
+  border: 1px solid var(--hair);
+  background: var(--grouped);
+  color: var(--accent-deep);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: 12px/1.4 var(--sans);
+  cursor: pointer;
+  box-shadow: var(--shadow);
 }
 
 .bubble {
+  contain: layout style;
   max-width: min(78%, 36em);
   padding: 8px 12px;
   border-radius: 16px 16px 16px 4px;
@@ -459,12 +510,8 @@ textarea:focus-visible {
 }
 
 .bubble.self .delivery {
-  color: color-mix(in srgb, var(--on-accent) 74%, transparent);
+  color: color-mix(in srgb, var(--on-accent) 86%, var(--accent));
   font-size: 11px;
-}
-
-.bubble.self .delivery.pending {
-  opacity: 0.85;
 }
 
 .bubble.self button.delivery {
@@ -480,12 +527,7 @@ textarea:focus-visible {
 
 .bubble.self header,
 .bubble.self .muted {
-  color: color-mix(in srgb, var(--on-accent) 74%, transparent);
-}
-
-.bubble.self .delivery.fail,
-.bubble.failed {
-  opacity: 0.86;
+  color: color-mix(in srgb, var(--on-accent) 86%, var(--accent));
 }
 
 .bubble header {
@@ -493,6 +535,10 @@ textarea:focus-visible {
   gap: 8px;
   font-size: 11px;
   color: var(--muted);
+}
+
+.delivery-slot:not([hidden]) {
+  display: contents;
 }
 
 .bubble p {
@@ -527,6 +573,7 @@ textarea:focus-visible {
 
 .system {
   align-self: center;
+  contain: layout style;
 }
 
 .composer {
@@ -671,7 +718,7 @@ textarea:focus-visible {
 .jump h2 {
   margin: 0;
   font-size: 1.15rem;
-  font-family: 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', 'Songti SC', serif;
+  font-family: var(--serif);
 }
 
 @media (max-width: 720px) {
@@ -714,5 +761,26 @@ textarea:focus-visible {
 
   .topbar {
     grid-template-columns: auto 1fr auto;
+  }
+
+  .status-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "status people" "actions actions";
+  }
+
+  .status {
+    grid-area: status;
+  }
+
+  .status-actions {
+    grid-area: actions;
+  }
+
+  .people {
+    grid-area: people;
+  }
+
+  .status-actions:empty {
+    display: none;
   }
 }

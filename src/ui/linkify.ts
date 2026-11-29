@@ -6,10 +6,10 @@ const URL_RE = /https?:\/\/[^\s<>"'）】\]]+/gi
 
 export function splitLinks(text: string): TextPart[] {
   const parts: TextPart[] = []
-  const re = new RegExp(URL_RE.source, 'gi')
+  URL_RE.lastIndex = 0
   let last = 0
   let match: RegExpExecArray | null
-  while ((match = re.exec(text))) {
+  while ((match = URL_RE.exec(text))) {
     const raw = match[0]
     const href = trimTrailingPunct(raw)
     if (match.index > last) parts.push({ type: 'text', value: text.slice(last, match.index) })

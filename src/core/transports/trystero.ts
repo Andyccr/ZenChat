@@ -132,7 +132,7 @@ async function loadStrategy(strategy: SignalStrategy): Promise<StrategyModule> {
   return pending
 }
 
+/** Warm the default signalling chunk. Nostr stays lazy until a room selects it. */
 export function preloadStrategies(): void {
   void loadStrategy('torrent')
-  void loadStrategy('nostr')
 }

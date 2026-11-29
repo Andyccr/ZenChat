@@ -23,7 +23,11 @@ export function renderTabs(
       : [item.name]
     const tab = el(
       'a',
-      { class: `tab${current ? ' on' : ''}`, href: toHash({ name: 'room', spec: { name: item.name, password: '', strategy: item.strategy } }) },
+      {
+        class: `tab${current ? ' on' : ''}`,
+        href: toHash({ name: 'room', spec: { name: item.name, password: '', strategy: item.strategy } }),
+        ...(current ? { 'aria-current': 'page' } : {}),
+      },
       label,
     )
     tab.addEventListener('click', (event) => {
@@ -62,13 +66,21 @@ export function renderTools(
   toolbar.append(el('a', { class: 'btn ghost', href: '#/' }, [copy.leave]))
 }
 
+const shareTimers = new WeakMap<HTMLButtonElement, number>()
+
 export async function flashShare(spec: RoomSpec, includePassword: boolean, button?: HTMLButtonElement): Promise<void> {
   const url = roomUrl(location.origin, location.pathname, spec, includePassword)
   const result = await shareOrCopy(url)
   if (!button) return
   const original = button.textContent
   button.textContent = result === 'shared' ? copy.shared : result === 'copied' ? copy.copied : copy.copyFailed
-  window.setTimeout(() => {
-    if (original) button.textContent = original
-  }, 1400)
+  const pending = shareTimers.get(button)
+  if (pending !== undefined) window.clearTimeout(pending)
+  shareTimers.set(
+    button,
+    window.setTimeout(() => {
+      shareTimers.delete(button)
+      if (original) button.textContent = original
+    }, 1400),
+  )
 }

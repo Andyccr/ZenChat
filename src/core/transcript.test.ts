@@ -22,6 +22,9 @@ describe('Transcript', () => {
     expect(log.snapshot()).toHaveLength(MAX_LOG_LINES)
     expect(log.snapshot()[0]?.id).toBe('id-5')
     expect(log.has('id-0')).toBe(true)
+    expect(log.get('id-0')).toBeUndefined()
+    expect(log.get('id-5')?.id).toBe('id-5')
+    expect(log.get(`id-${MAX_LOG_LINES + 4}`)?.id).toBe(`id-${MAX_LOG_LINES + 4}`)
 
     const ids = new Transcript()
     for (let i = 0; i < MAX_SEEN_IDS + 10; i += 1) ids.remember(`seen-${i}`)

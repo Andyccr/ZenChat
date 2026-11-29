@@ -61,7 +61,12 @@ function isVersion(value: unknown): value is typeof PROTOCOL_VERSION {
 
 function readFeatures(value: unknown): string[] {
   if (!Array.isArray(value)) return []
-  return [...new Set(value.filter((item): item is string => (KNOWN_FEATURES as readonly string[]).includes(item)))]
+  const features: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !(KNOWN_FEATURES as readonly string[]).includes(item)) continue
+    if (!features.includes(item)) features.push(item)
+  }
+  return features
 }
 
 function readId(value: unknown): string | null {

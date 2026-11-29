@@ -294,6 +294,20 @@ describe('ChatSession', () => {
     expect(lines.some((line) => line.kind === 'system' && line.text.includes('重新连上了'))).toBe(true)
   })
 
+  it('samples one RTT per relay poll instead of pinging the whole room', async () => {
+    const { session, clock, transport } = harness()
+    await session.join(spec)
+    transport().peerJoin('peer-a')
+    transport().peerJoin('peer-b')
+    transport().peerJoin('peer-c')
+    clock.advance(350)
+    expect(transport().pings).toEqual(['peer-a', 'peer-b', 'peer-c'])
+    clock.advance(5_000 - 350)
+    expect(transport().pings).toHaveLength(4)
+    clock.advance(5_000)
+    expect(transport().pings).toHaveLength(5)
+  })
+
   it('surfaces an offline status without leaving the room spec', async () => {
     const { session, statuses } = harness()
     await session.join(spec)

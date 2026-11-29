@@ -12,6 +12,7 @@ export class FakeTransport implements SignallingTransport {
   failJoin: Error | null = null
   failSend: Error | null = null
   relayStates: RelayStatus[] = []
+  pings: string[] = []
   private abandoned = false
 
   constructor(strategy: SignalStrategy = 'torrent') {
@@ -42,7 +43,8 @@ export class FakeTransport implements SignallingTransport {
     else this.sent.push({ payload })
   }
 
-  ping(_peerId: string): Promise<number> {
+  ping(peerId: string): Promise<number> {
+    this.pings.push(peerId)
     return Promise.resolve(this.pingMs)
   }
 

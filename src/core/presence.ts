@@ -13,16 +13,22 @@ export class Presence {
   ) {}
 
   upsert(id: string, nick: string, features?: string[]): Member {
-    const existing = this.members.get(id)
     const now = this.runtime.now()
+    const existing = this.members.get(id)
+    if (existing) {
+      existing.nick = nick
+      existing.lastSeenAt = now
+      if (features) existing.features = features
+      return existing
+    }
     const member: Member = {
       id,
       nick,
-      joinedAt: existing?.joinedAt ?? now,
+      joinedAt: now,
       lastSeenAt: now,
-      rttMs: existing?.rttMs ?? null,
-      typing: existing?.typing ?? false,
-      features: features ?? existing?.features ?? [],
+      rttMs: null,
+      typing: false,
+      features: features ?? [],
     }
     this.members.set(id, member)
     return member
@@ -77,13 +83,16 @@ export class Presence {
   }
 
   list(): Member[] {
-    return [...this.members.values()].sort((a, b) => a.joinedAt - b.joinedAt)
+    return [...this.members.values()]
   }
 
   prune(maxAgeMs: number, keep: Iterable<string> = []): Member[] {
-    const held = new Set(keep)
+    const held = keep instanceof Set ? keep : new Set(keep)
     const cutoff = this.runtime.now() - maxAgeMs
-    const gone = this.list().filter((member) => member.lastSeenAt < cutoff && !held.has(member.id))
+    const gone: Member[] = []
+    for (const member of this.members.values()) {
+      if (member.lastSeenAt < cutoff && !held.has(member.id)) gone.push(member)
+    }
     for (const member of gone) this.remove(member.id)
     return gone
   }

@@ -1,6 +1,8 @@
 import type { ResolvedTheme, ThemePreference } from '../core/types'
 
+// The pre-paint script in src/index.html reads this same key.
 const KEY = 'zenchat.theme'
+const THEME_COLOR = { light: '#faf9f5', dark: '#161412' } as const
 
 export function loadThemePreference(): ThemePreference {
   const stored = localStorage.getItem(KEY)
@@ -29,9 +31,11 @@ export function resolveTheme(pref: ThemePreference, systemDark = systemPrefersDa
 
 export function applyTheme(pref: ThemePreference): ResolvedTheme {
   const resolved = resolveTheme(pref)
-  document.documentElement.dataset.theme = resolved
-  document.documentElement.dataset.themePref = pref
-  document.documentElement.style.colorScheme = resolved
+  const root = document.documentElement
+  root.dataset.theme = resolved
+  root.dataset.themePref = pref
+  root.style.colorScheme = resolved
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[resolved])
   return resolved
 }
 
