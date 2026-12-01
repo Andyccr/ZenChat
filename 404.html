@@ -2,8 +2,24 @@
 <html lang="zh-CN" data-theme="light" data-theme-pref="system">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#faf9f5" />
+    <meta name="referrer" content="no-referrer" />
+    <script>
+      try {
+        var stored = localStorage.getItem('zenchat.theme')
+        var pref = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
+        var dark = matchMedia('(prefers-color-scheme: dark)').matches
+        var theme = pref === 'dark' || (pref === 'system' && dark) ? 'dark' : 'light'
+        var root = document.documentElement
+        root.dataset.theme = theme
+        root.dataset.themePref = pref
+        root.style.colorScheme = theme
+        var meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#161412' : '#faf9f5')
+      } catch (e) {}
+    </script>
     <meta
       name="description"
       content="ZenChat：部署在 GitHub Pages 上的纯静态 WebRTC P2P 聊天室，使用公共 WebTorrent Tracker / Nostr 中继完成信令。"
@@ -19,8 +35,10 @@
     <link rel="canonical" href="https://andyccr.github.io/ZenChat/" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>禅聊 ZenChat</title>
-    <script type="module" crossorigin src="/ZenChat/assets/index-DCQcCVQj.js"></script>
-    <link rel="stylesheet" crossorigin href="/ZenChat/assets/index-DU_2tYH-.css">
+    <script type="module" crossorigin src="/ZenChat/assets/index-BWRWnjCw.js"></script>
+    <link rel="stylesheet" crossorigin href="/ZenChat/assets/style-CpuMB0yu.css">
+    <link rel="modulepreload" crossorigin href="/ZenChat/assets/index-BgLl3BAq.js">
+    <link rel="modulepreload" crossorigin href="/ZenChat/assets/strategy-C52a_06u.js">
   </head>
   <body>
     <div id="app"></div>
