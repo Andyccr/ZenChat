@@ -1,4 +1,4 @@
-import { MAX_SEEN_IDS, MAX_SYNC_CHARS, MAX_SYNC_LINES } from '../config/app'
+import { MAX_LOG_LINES, MAX_SEEN_IDS, MAX_SYNC_CHARS, MAX_SYNC_LINES } from '../config/app'
 import { durableLine, trimLines } from './cache'
 import type { SyncLine } from './protocol'
 import type { ChatLine, Delivery } from './types'
@@ -6,7 +6,8 @@ import type { ChatLine, Delivery } from './types'
 export class Transcript {
   private lines: ChatLine[] = []
   private seen = new Set<string>()
-  private seenOrder: string[] = []
+  private seenQueue: string[] = []
+  private seenCursor = 0
   private byId = new Map<string, ChatLine>()
 
   hydrate(lines: ChatLine[]): ChatLine[] {
@@ -34,11 +35,15 @@ export class Transcript {
   remember(id: string): void {
     if (this.seen.has(id)) return
     this.seen.add(id)
-    this.seenOrder.push(id)
-    while (this.seenOrder.length > MAX_SEEN_IDS) {
-      const oldest = this.seenOrder.shift()
-      if (oldest) this.seen.delete(oldest)
+    if (this.seenQueue.length < MAX_SEEN_IDS) {
+      this.seenQueue.push(id)
+      return
     }
+    const oldest = this.seenQueue[this.seenCursor]
+    if (oldest) this.seen.delete(oldest)
+    this.seenQueue[this.seenCursor] = id
+    this.seenCursor += 1
+    if (this.seenCursor === MAX_SEEN_IDS) this.seenCursor = 0
   }
 
   append(line: ChatLine): ChatLine | null {
@@ -47,8 +52,8 @@ export class Transcript {
       this.remember(line.id)
     }
     this.lines.push(line)
-    this.lines = trimLines(this.lines)
-    this.reindex()
+    this.byId.set(line.id, line)
+    this.dropOverflow()
     return line
   }
 
@@ -75,35 +80,31 @@ export class Transcript {
     for (const row of rows) {
       if (this.seen.has(row.id)) continue
       this.remember(row.id)
-      this.lines.push(
-        chatLine({
-          id: row.id,
-          fromId: row.fromId,
-          nick: row.nick,
-          text: row.text,
-          ts: row.ts,
-          self: row.fromId === selfId,
-        }),
-      )
+      const line = chatLine({
+        id: row.id,
+        fromId: row.fromId,
+        nick: row.nick,
+        text: row.text,
+        ts: row.ts,
+        self: row.fromId === selfId,
+      })
+      this.lines.push(line)
+      this.byId.set(row.id, line)
       added = true
     }
     if (!added) return false
     this.lines.sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id))
-    this.lines = trimLines(this.lines)
-    this.reindex()
+    this.dropOverflow()
     return true
   }
 
   exportSync(): SyncLine[] {
-    const chats = this.lines.filter(
-      (line): line is Extract<ChatLine, { kind: 'chat' }> =>
-        line.kind === 'chat' && line.delivery !== 'pending' && line.delivery !== 'failed',
-    )
     const picked: SyncLine[] = []
     let chars = 0
-    for (let i = chats.length - 1; i >= 0; i -= 1) {
-      const line = chats[i]
-      if (!line) continue
+    for (let i = this.lines.length - 1; i >= 0; i -= 1) {
+      const line = this.lines[i]
+      if (!line || line.kind !== 'chat') continue
+      if (line.delivery === 'pending' || line.delivery === 'failed') continue
       const nextChars = chars + line.text.length
       if (picked.length >= MAX_SYNC_LINES || (picked.length > 0 && nextChars > MAX_SYNC_CHARS)) break
       chars = nextChars
@@ -115,13 +116,19 @@ export class Transcript {
   clear(): void {
     this.lines = []
     this.seen.clear()
-    this.seenOrder = []
+    this.seenQueue = []
+    this.seenCursor = 0
     this.byId.clear()
   }
 
-  private reindex(): void {
-    this.byId.clear()
-    for (const line of this.lines) this.byId.set(line.id, line)
+  private dropOverflow(): void {
+    const extra = this.lines.length - MAX_LOG_LINES
+    if (extra <= 0) return
+    for (let i = 0; i < extra; i += 1) {
+      const dropped = this.lines[i]
+      if (dropped) this.byId.delete(dropped.id)
+    }
+    this.lines.splice(0, extra)
   }
 }
 

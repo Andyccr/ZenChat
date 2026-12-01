@@ -80,6 +80,7 @@ export class RoomManager {
 
     this.session = session
     this.spec = clean
+    if (cached.length > 0) this.scheduleSnapshot()
     try {
       await session.join(clean)
     } catch (error) {
@@ -122,7 +123,10 @@ export class RoomManager {
         this.emit.onLine?.(line)
         this.scheduleSnapshot()
       },
-      onReset: (lines) => this.emit.onReset?.(lines),
+      onReset: (lines) => {
+        this.emit.onReset?.(lines)
+        this.scheduleSnapshot()
+      },
     }
   }
 

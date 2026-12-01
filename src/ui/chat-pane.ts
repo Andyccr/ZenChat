@@ -12,10 +12,16 @@ export type ChatPaneHandlers = {
   send: (text: string) => Promise<SendResult>
   typing: () => void
   onRetry: () => void
-  onShare: () => void
+  onShare: (button?: HTMLButtonElement) => void
   onSwitchSignal: () => void
   onNick: (nick: string) => void
   resend: (id: string) => Promise<SendResult>
+}
+
+type MemberRow = {
+  root: HTMLElement
+  nick: HTMLElement
+  meta: HTMLElement
 }
 
 export class ChatPane {
@@ -31,14 +37,18 @@ export class ChatPane {
   private nickInput: HTMLInputElement
   private composer: HTMLTextAreaElement
   private sendBtn: HTMLButtonElement
+  private picker: StampPicker
+  private memberRows = new Map<string, MemberRow>()
   private lastStatus = ''
+  private actionKey: string | null = null
   private lastPeerCount = 0
+  private fitFrame = 0
 
   constructor(private handlers: ChatPaneHandlers) {
     this.log = new LogView((id) => {
       void this.handlers.resend(id)
     })
-    this.statusEl = el('div', { class: 'status' })
+    this.statusEl = el('div', { class: 'status', role: 'status' })
     this.actionsEl = el('div', { class: 'status-actions' })
     this.membersEl = el('div', { class: 'members' })
     this.vacantEl = el('div', { class: 'vacant' }, [copy.waiting])
@@ -61,20 +71,30 @@ export class ChatPane {
     this.composer.setAttribute('autocapitalize', 'sentences')
     this.composer.disabled = true
     this.composer.placeholder = copy.connecting
-    const picker = new StampPicker(this.composer)
+    this.picker = new StampPicker(this.composer)
     const stampBtn = el('button', { class: 'btn ghost', type: 'button', title: copy.stamps }, ['顔'])
     this.sendBtn = el('button', { class: 'btn primary send', type: 'button', 'aria-label': copy.send }, ['↑']) as HTMLButtonElement
     this.sendBtn.disabled = true
+    stampBtn.addEventListener('pointerdown', (event) => event.stopPropagation())
     stampBtn.addEventListener('click', (event) => {
       event.stopPropagation()
-      picker.toggle()
+      this.picker.toggle()
     })
     this.peopleBtn.addEventListener('pointerdown', (event) => event.stopPropagation())
-    document.addEventListener('pointerdown', (event) => {
-      if (!this.root.contains(event.target as Node)) return
-      if (!(event.target as HTMLElement).closest('.picker, .people, .side')) picker.hide()
-    })
-    picker.el.addEventListener('click', (event) => event.stopPropagation())
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!this.root.isConnected) return
+        const target = event.target instanceof Element ? event.target : null
+        if (!target?.closest('.picker')) this.picker.hide()
+        if (!target?.closest('.side, .people')) {
+          this.root.classList.remove('show-side')
+          this.peopleBtn.setAttribute('aria-expanded', 'false')
+        }
+      },
+      { passive: true },
+    )
+    this.picker.el.addEventListener('click', (event) => event.stopPropagation())
 
     const send = () => {
       if (this.composer.disabled) return
@@ -82,24 +102,24 @@ export class ChatPane {
       const text = this.composer.value
       if (!text.trim()) return
       this.composer.value = ''
-      this.composer.style.height = 'auto'
-      picker.hide()
+      this.fitComposer(true)
+      this.picker.hide()
       void this.handlers.send(text).then((result) => {
         if (result === 'failed' || result === 'closed') {
           this.composer.value = text
+          this.fitComposer(true)
         }
       })
     }
     this.sendBtn.addEventListener('click', send)
     this.composer.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey) {
+      if (event.key === 'Enter' && !event.shiftKey && !isComposingKey(event)) {
         event.preventDefault()
         send()
       }
     })
     this.composer.addEventListener('input', () => {
-      this.composer.style.height = 'auto'
-      this.composer.style.height = `${Math.min(this.composer.scrollHeight, 96)}px`
+      this.fitComposer(false)
       this.handlers.typing()
     })
 
@@ -116,7 +136,7 @@ export class ChatPane {
     this.nickInput.addEventListener('change', commitNick)
     this.nickInput.addEventListener('blur', commitNick)
     this.nickInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && !isComposingKey(event)) {
         event.preventDefault()
         this.nickInput.blur()
       }
@@ -133,7 +153,7 @@ export class ChatPane {
         el('div', { class: 'status-row' }, [this.statusEl, this.actionsEl, this.peopleBtn]),
         this.vacantEl,
         this.log.el,
-        picker.el,
+        this.picker.el,
         el('div', { class: 'composer' }, [stampBtn, this.composer, this.sendBtn]),
       ]),
       el('aside', { class: 'side' }, [
@@ -144,6 +164,7 @@ export class ChatPane {
   }
 
   hide(): void {
+    this.picker.hide()
     this.root.hidden = true
     this.root.classList.remove('show-side')
     this.peopleBtn.setAttribute('aria-expanded', 'false')
@@ -168,60 +189,104 @@ export class ChatPane {
   }
 
   status(status: SessionStatus): void {
-    const open = status.relays.filter((relay) => relay.readyState === WebSocket.OPEN).length
-    const key = `${status.phase}|${status.detail}|${status.peerCount}|${open}|${status.canSend}|${this.log.size}`
+    this.lastPeerCount = status.peerCount
+    this.vacantEl.hidden = status.peerCount > 0 || this.log.size > 0
+    let open = 0
+    let relayKey = ''
+    for (const relay of status.relays) {
+      relayKey += String(relay.readyState)
+      if (relay.readyState === WebSocket.OPEN) open += 1
+    }
+    const key = `${status.phase}|${status.detail}|${status.peerCount}|${open}|${relayKey}|${status.canSend}`
     if (key === this.lastStatus) return
     this.lastStatus = key
-    this.lastPeerCount = status.peerCount
+    const becameSendable = status.canSend && this.composer.disabled
     this.composer.disabled = !status.canSend
     this.sendBtn.disabled = !status.canSend
     this.composer.placeholder = status.canSend ? copy.placeholder : copy.connecting
     const tone = status.phase === 'connected' ? ' ok' : status.phase === 'error' ? ' err' : ''
-    this.statusEl.replaceChildren(
-      el('i', { class: `dot${tone}` }),
-      el('span', {}, [` ${status.detail}`]),
-    )
+    this.statusEl.replaceChildren(el('i', { class: `dot${tone}` }), el('span', {}, [` ${status.detail}`]))
     this.peopleBtn.textContent = `${copy.people} ${status.peerCount}`
     this.statusEl.title = status.relays.map((relay) => `${hostOf(relay.url)} ${wsLabel(relay.readyState)}`).join('\n')
     this.renderActions(status)
-    this.vacantEl.hidden = status.peerCount > 0 || this.log.size > 0
+    if (
+      becameSendable &&
+      document.activeElement === document.body &&
+      window.matchMedia('(pointer: fine)').matches
+    ) {
+      this.composer.focus()
+    }
   }
 
   members(list: Member[], selfId: string): void {
-    this.selfIdEl.textContent = selfId.slice(0, 8)
-    while (this.membersEl.lastChild && this.membersEl.lastChild !== this.selfRow) {
-      this.membersEl.removeChild(this.membersEl.lastChild)
-    }
+    const shortId = selfId.slice(0, 8)
+    if (this.selfIdEl.textContent !== shortId) this.selfIdEl.textContent = shortId
+    const seen = new Set<string>()
     for (const member of list) {
-      this.membersEl.append(
-        el('div', { class: 'member' }, [
-          el('b', { style: `color:${colorFromId(member.id)}` }, [member.nick]),
-          el('span', { class: 'muted' }, [member.typing ? copy.typing : member.rttMs !== null ? `${Math.round(member.rttMs)}ms` : '']),
-        ]),
-      )
+      seen.add(member.id)
+      const metaText = member.typing ? copy.typing : member.rttMs !== null ? `${Math.round(member.rttMs)}ms` : ''
+      let row = this.memberRows.get(member.id)
+      if (!row) {
+        const nick = el('b', {}, [member.nick])
+        nick.style.color = colorFromId(member.id)
+        const meta = el('span', { class: 'muted' }, [metaText])
+        const root = el('div', { class: 'member' }, [nick, meta])
+        row = { root, nick, meta }
+        this.memberRows.set(member.id, row)
+      } else {
+        if (row.nick.textContent !== member.nick) row.nick.textContent = member.nick
+        if (row.meta.textContent !== metaText) row.meta.textContent = metaText
+      }
+      this.membersEl.append(row.root)
+    }
+    for (const [id, row] of this.memberRows) {
+      if (seen.has(id)) continue
+      row.root.remove()
+      this.memberRows.delete(id)
     }
   }
 
+  private fitComposer(sync: boolean): void {
+    const apply = () => {
+      this.fitFrame = 0
+      const field = this.composer
+      field.style.height = 'auto'
+      field.style.height = `${Math.min(field.scrollHeight, 96)}px`
+    }
+    if (sync || typeof requestAnimationFrame !== 'function') {
+      if (this.fitFrame) cancelAnimationFrame(this.fitFrame)
+      apply()
+      return
+    }
+    if (this.fitFrame) return
+    this.fitFrame = requestAnimationFrame(apply)
+  }
+
   private renderActions(status: SessionStatus): void {
+    const key = status.phase === 'error' ? 'error' : status.phase === 'connecting' && status.peerCount === 0 ? 'share' : ''
+    if (key === this.actionKey) return
+    this.actionKey = key
     empty(this.actionsEl)
-    if (status.phase === 'error') {
+    if (key === 'error') {
       this.actionsEl.append(
         actionButton(copy.retry, this.handlers.onRetry),
         actionButton(copy.switchSignal, this.handlers.onSwitchSignal),
       )
       return
     }
-    if (status.phase === 'connecting' && status.peerCount === 0) {
-      this.actionsEl.append(actionButton(copy.share, this.handlers.onShare))
-    }
+    if (key === 'share') this.actionsEl.append(actionButton(copy.share, this.handlers.onShare))
   }
 }
 
-function actionButton(label: string, onClick: () => void): HTMLButtonElement {
+function isComposingKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.key === 'Process' || event.keyCode === 229
+}
+
+function actionButton(label: string, onClick: (button: HTMLButtonElement) => void): HTMLButtonElement {
   const button = el('button', { class: 'btn ghost compact', type: 'button' }, [label]) as HTMLButtonElement
   button.addEventListener('click', (event) => {
     event.stopPropagation()
-    onClick()
+    onClick(button)
   })
   return button
 }

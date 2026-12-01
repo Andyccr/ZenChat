@@ -31,15 +31,17 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function empty(node: HTMLElement): void {
-  while (node.firstChild) node.removeChild(node.firstChild)
+  node.replaceChildren()
 }
 
+const timeFormat = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
 export function formatTime(ts: number): string {
-  return new Intl.DateTimeFormat('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(ts)
+  return timeFormat.format(ts)
 }
 
 export function wsLabel(readyState: number): string {

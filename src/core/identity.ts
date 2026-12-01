@@ -15,32 +15,48 @@ const FALLBACK_NICKS = [
   '松风',
 ]
 
+const HEX = '0123456789abcdef'
+
 export function randomHex(bytes: number): string {
   const buf = new Uint8Array(bytes)
   crypto.getRandomValues(buf)
-  return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('')
+  let out = ''
+  for (let i = 0; i < buf.length; i += 1) {
+    const value = buf[i] ?? 0
+    out += HEX.charAt(value >> 4) + HEX.charAt(value & 15)
+  }
+  return out
 }
 
 const EARTH_COLORS = ['#c15f3c', '#8b5e3c', '#5c6b4a', '#6b4f3a', '#9a6b3f', '#4a6b62', '#7a4e3a', '#5a5568']
+const colorCache = new Map<string, string>()
 
 export function colorFromId(id: string): string {
+  const cached = colorCache.get(id)
+  if (cached) return cached
   let hash = 2166136261
   for (let i = 0; i < id.length; i += 1) {
     hash ^= id.charCodeAt(i)
     hash = Math.imul(hash, 16777619)
   }
-  return EARTH_COLORS[Math.abs(hash) % EARTH_COLORS.length] ?? '#c15f3c'
+  const color = EARTH_COLORS[Math.abs(hash) % EARTH_COLORS.length] ?? '#c15f3c'
+  if (colorCache.size > 512) colorCache.clear()
+  colorCache.set(id, color)
+  return color
 }
 
 export function sanitizeNick(raw: string): string {
   const collapsed = raw.replace(/\s+/g, ' ').trim()
-  const stripped = [...collapsed]
-    .filter((ch) => {
-      const code = ch.codePointAt(0) ?? 0
-      return code >= 32 && code !== 127
-    })
-    .join('')
-  return stripped.slice(0, MAX_NICK_LENGTH)
+  let out = ''
+  let count = 0
+  for (const ch of collapsed) {
+    const code = ch.codePointAt(0) ?? 0
+    if (code < 32 || code === 127) continue
+    out += ch
+    count += 1
+    if (count >= MAX_NICK_LENGTH) break
+  }
+  return out
 }
 
 export function defaultNick(id: string): string {

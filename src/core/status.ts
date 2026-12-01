@@ -29,7 +29,9 @@ export function startFailedDetail(reason: string): string {
 }
 
 export function openRelayCount(relays: RelayStatus[]): number {
-  return relays.filter((relay) => relay.readyState === 1).length
+  let open = 0
+  for (const relay of relays) if (relay.readyState === 1) open += 1
+  return open
 }
 
 export function relaysAreDown(relays: RelayStatus[]): boolean {

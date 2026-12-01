@@ -49,4 +49,9 @@ export const copy = {
   undelivered: '未送达',
   resend: '点此重试',
   typing: '输入中',
+  newMessages: '新消息',
+}
+
+export function newMessageLabel(count: number): string {
+  return count > 1 ? `${count} 条新消息` : copy.newMessages
 }

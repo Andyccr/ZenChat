@@ -170,9 +170,9 @@ export class App {
         typing: () => this.manager.sendTyping(),
         resend: (id) => this.manager.resend(id),
         onRetry: () => void this.manager.retry(),
-        onShare: () => {
+        onShare: (button) => {
           const current = this.manager.current() ?? spec
-          void flashShare(current, false)
+          void flashShare(current, false, button)
         },
         onSwitchSignal: () => {
           const current = this.manager.current() ?? spec

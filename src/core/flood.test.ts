@@ -18,4 +18,14 @@ describe('FloodGate', () => {
     gate.clear()
     expect(gate.allow('peer-a:chat', 3, 1, 100)).toBe(true)
   })
+
+  it('forgets one peer without opening the window for everyone else', () => {
+    const gate = new FloodGate()
+    expect(gate.allow('peer-a:chat', 1, 1, 100)).toBe(true)
+    expect(gate.allow('peer-b:chat', 1, 1, 100)).toBe(true)
+    gate.drop('peer-a')
+    expect(gate.allow('peer-a:chat', 2, 1, 100)).toBe(true)
+    expect(gate.allow('peer-b:chat', 2, 1, 100)).toBe(false)
+    expect(gate.allow('peer-ab:chat', 2, 1, 100)).toBe(true)
+  })
 })

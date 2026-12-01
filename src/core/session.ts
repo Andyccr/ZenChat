@@ -48,6 +48,7 @@ export class ChatSession {
   private heartbeat: Heartbeat
   private flood = new FloodGate()
   private lastLeft = new Map<string, number>()
+  private rttCursor = 0
   private life: Life = idleLife()
   private strategy: SignalStrategy = 'torrent'
   private joinErrors = 0
@@ -207,6 +208,7 @@ export class ChatSession {
     this.presence.clear()
     this.flood.clear()
     this.lastLeft.clear()
+    this.rttCursor = 0
     await this.transport.leave()
     if (wipeLog) this.transcript.clear()
   }
@@ -320,6 +322,7 @@ export class ChatSession {
   private onPeerLeave(peerId: string): void {
     if (!this.isJoined()) return
     this.lastLeft.set(peerId, this.runtime.now())
+    this.flood.drop(peerId)
     const member = this.presence.remove(peerId)
     this.pushSystem(`${member?.nick ?? peerId.slice(0, 6)} 离开了房间`)
     for (const id of this.outbound.dropPeer(peerId)) this.patchDelivery(id, 'acked')
@@ -363,11 +366,28 @@ export class ChatSession {
 
   private poll(): void {
     if (!this.isJoined()) return
-    const gone = this.presence.prune(PRESENCE_STALE_MS, this.transport.peerIds())
+    this.sweepLeft()
+    const peers = this.transport.peerIds()
+    const gone = this.presence.prune(PRESENCE_STALE_MS, peers)
     for (const member of gone) this.pushSystem(`${member.nick} 离开了房间`)
     if (gone.length > 0) this.emitMembers()
     this.notePeers()
-    for (const peerId of this.transport.peerIds()) void this.measure(peerId)
+    this.sampleRtt(peers)
+  }
+
+  private sampleRtt(peers: string[]): void {
+    if (peers.length === 0) return
+    const index = this.rttCursor % peers.length
+    this.rttCursor = index + 1
+    const peerId = peers[index]
+    if (peerId) void this.measure(peerId)
+  }
+
+  private sweepLeft(): void {
+    const now = this.runtime.now()
+    for (const [id, at] of this.lastLeft) {
+      if (now - at >= REJOIN_GRACE_MS) this.lastLeft.delete(id)
+    }
   }
 
   private pushSystem(text: string): void {
